@@ -27,7 +27,7 @@ contextMenus —— 在页面右键菜单中提供两个入口：「翻译当前
 
 alarms —— 翻译开启期间每 30 秒唤醒一次后台 service worker，使其被 Chrome 回收后重启时能从 storage 重读配置，而不是沿用内存旧值。该定时器不读取也不上传页面数据。如实说明：并发数可以在设置页的「画质与并发」中调整（默认 3），所以重读并发配置并非幂等；该定时器不阻止 Chrome 回收 worker。
 
-offscreen —— 创建隐藏扩展页 offscreen.html，让 OCR 的 Tesseract worker 在扩展自身 origin 运行，宿主页 CSP（如 worker-src 'none'）不能阻止本地 OCR。该页只加载随包 OCR 资源，不读页面内容、不发网络请求；首次 OCR 时创建并复用。WORKERS reason 自 Chrome 113 起提供；扩展最低 110，110–112 上 createDocument 被拒，OCR 自动走页内兜底（见 OCR 一节）。
+offscreen —— 创建隐藏扩展页 offscreen.html，让 OCR 的 Tesseract worker 在扩展自身 origin 运行，宿主页 CSP（如 worker-src 'none'）不能阻止本地 OCR。该页只加载随包 OCR 资源，不读页面内容、不发网络请求；首次 OCR 时创建并复用。WORKERS reason 自 Chrome 113 起提供；扩展最低 110，110–112 上没有该 reason，OCR 退回页内兜底（见 OCR 一节）。
 
 host_permissions: <all_urls> —— 目标漫画/条漫站点无法预先枚举；页面 <img> 常被 CORS 限制、降采样或懒加载，页面内 canvas 无法可靠取得视觉模型所需的原始字节，后台需以 GET 直接向该页图床/CDN 取图。
 
@@ -51,7 +51,7 @@ OCR 默认在扩展自身 origin 的 offscreen 文档中运行（Chrome 113 及�
 
 没有扩展 origin iframe 通道：把扩展页嵌进宿主页等于把扩展 origin 入口交给页面脚本；原每会话令牌在 iframe URL fragment 中，页面脚本可读。该通道已删除，offscreen.html 也不再是 web-accessible。
 
-只有传输方式本身不可用（transport/unsupported）才降级；识别失败按失败处理、不进翻译缓存，不静默降级为「没有文字」。Chrome 110–112 未提供 WORKERS reason，createDocument 被拒，这三个版本上 OCR 始终走页内 blob，页面 CSP 依然生效，worker-src 'none' 这类严格 CSP 站点在这三个版本上仍无法使用 OCR。
+只有传输方式本身不可用（transport/unsupported）才降级；识别失败按失败处理、不进翻译缓存，不静默降级为「没有文字」。Chrome 113 起提供 WORKERS reason；110–112 上该 reason 不可用，这三个版本上 OCR 退回页内 blob，页面 CSP 依然生效，worker-src 'none' 这类严格 CSP 站点在这三个版本上仍无法使用 OCR。
 
 OCR 兜底所用的 Tesseract worker、WASM 核心与韩/日/英/简中四种语言包均随扩展打包，运行时从扩展本地目录读取，不产生任何网络请求。worker.min.js、单文件 WASM 核心（tesseract-core-simd-lstm.wasm.js，内嵌 WebAssembly）与四种语言包全部随包，执行的代码 100% 来自扩展自身，没有任何远程代码。
 ```
