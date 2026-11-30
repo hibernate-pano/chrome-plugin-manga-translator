@@ -13,21 +13,26 @@
 | 公开页 `Version` 变了 | **已上架** |
 | 公开页抓不到版本号 | **还没上架**，不许说已上架 |
 
-## v2.3.3 — 2026-11-28 合并 / **未提审**（等 2.3.2 审核位）
+## v2.3.3 — 2026-11-28 合并 / **包已定稿、待上传提审**（CWS OAuth token 失效）
 
 | 发生了什么 | 证据（commit / CI run） | 审核状态 |
 | --- | --- | --- |
-| OCR worker 迁扩展自身 origin：`chrome.offscreen`（reason `WORKERS`，Chrome 113+）为默认通道，Chrome 110–112 退回页内 blob；删除扩展 origin iframe 通道（每会话令牌在 iframe URL fragment，页面脚本可读）；offscreen 任务串行化、worker 复用；`THIRD-PARTY-NOTICES` 随包（`zip -j`，缺文件拒绝打包）；vite 7.3.8、postcss 8.5.29、vitest 5.1.2、typescript-eslint 8.74.0 升级，NOTICE 版本随 #11 校正 | PR #15 合并 `2c8ea54`（2026-11-28）；PR CI run `46130231552` 5/5；合并后 main push CI run `46132567273` success；依赖 PR #11 `a352aea`、#12 `e79f7d9`、#13 `2431995`、#16 `710b617`、#17 `f934101` | **未提审**；`fetchStatus`（2026-11-28）submitted 仍是 2.3.2 `PENDING_REVIEW`，线上 `PUBLISHED` 2.3.0 |
+| OCR worker 迁扩展自身 origin：`chrome.offscreen`（reason `WORKERS`，Chrome 113+）为默认通道，Chrome 110–112 退回页内 blob；删除扩展 origin iframe 通道（每会话令牌在 iframe URL fragment，页面脚本可读）；offscreen 任务串行化、worker 复用；`THIRD-PARTY-NOTICES` 随包（`zip -j`，缺文件拒绝打包）；vite 7.3.8、postcss 8.5.29、vitest 5.1.2、typescript-eslint 8.74.0 升级，NOTICE 版本随 #11 校正 | PR #15 合并 `2c8ea54`（2026-11-28）；PR CI run `46130231552` 5/5；合并后 main push CI run `46132567273` success；依赖 PR #11 `a352aea`、#12 `e79f7d9`、#13 `2431995`、#16 `710b617`、#17 `f934101` | **未提审**；2026-11-28 `fetchStatus` 时 submitted 仍是 2.3.2 `PENDING_REVIEW`、线上 `PUBLISHED` 2.3.0（已被 2.3.2 上架取代，见上节） |
+| 包定稿：PR 评审 3 个 blocker 全部修完复验 PASS，测试验收 0 blocker，CI 5/5 | `release/manga-translator-v2.3.3-public.zip`，9,990,562 B，46 个文件；sha256 `2afb5eb7826f3de3c6d14e0d2a1a97d9a736b0a6e1304e4c1cf27247cff63258`（2026-11-30 复核：产物与同名 `.sha256` 一致）；包内 `manifest.version` 2.3.3、`minimum_chrome_version` 110 | **待上传** |
+| 上传阻塞：CWS OAuth refresh token 失效 | 换 access token 报 `invalid_grant`；`~/.config/chrome-web-store/credentials.env` 与 `~/.config/mcp/mcp.json` 里的 token 均已失效，upload / publish 会 400/401 | **等 Jasper 重新授权**：`pnpm store:authorize`，`pnpm store:authorize --check` 通过后再上传 |
 
-**结论：代码已在 main，等 2.3.2 审核结束再上传 2.3.3 包。**
+**结论：包已定稿、可提审，卡在商店 OAuth 授权。重新授权后上传（`uploadState: SUCCEEDED`）→ `:publish` → 公开页 `Version` 变成 2.3.3 才算上架。**
 
-## v2.3.2 — 2026-11-27 合并 / **审核中**（线上仍是 2.3.0）
+## v2.3.2 — 2026-11-27 合并 / 2026-11-29 **已上架**（Blue Argon 处置完成）
 
 | 发生了什么 | 证据（commit / CI run） | 审核状态 |
 | --- | --- | --- |
 | 修复 2.3.1 的 Blue Argon 驳回：构建期改写 tesseract.js 三处 CDN 默认值（worker / core / 语言包），四种语言包随包（ZIP 2.78 MB → 11.03 MB）；新增 `checkNoRemoteCode`、`checkTesseractAssetsLocal` 与 `symbol==literal` 锚点；隐私政策出站请求由三类改两类 | PR #14 合并 `bf72dd8`（2026-11-27）；PR CI run `45977171277` 5/5；`release/manga-translator-v2.3.2-public.zip` 11,033,783 B，sha256 `9a8803b8…` | **PENDING_REVIEW**（2.3.2）；`fetchStatus`（2026-11-28）：`published=PUBLISHED` 2.3.0、`submitted=PENDING_REVIEW` 2.3.2、`warned=true` |
+| 公开页（2026-11-30 复核） | `https://chromewebstore.google.com/detail/llicfmiagjiknidigpdcnogfeheogpfd` → `Version 2.3.2` · `Updated November 29, 2026` · 10.53 MiB | **PUBLISHED**（2.3.2） |
+| 线上 CRX（2026-11-30） | `clients2.google.com/service/update2/crx?...` 302 → `LLICFMIAGJIKNIDIGPDCNOGFEHEOGPFD_2_3_2_0.crx`，11,038,270 B，sha256 `a0cd1eb5…` | 线上就是 2.3.2 |
+| 逐文件核对（2026-11-30） | `pnpm store:verify release/manga-translator-v2.3.2-public.zip` → **exit 0**：expected 36 / live 36，`files differing 0 / missing 0 / extra 0`（`manifest.update_url` 与 `_metadata/verified_contents.json` 是商店签名时注入，按 2.2.1 起的归一化排除） | **线上包 = 提审包** |
 
-**结论：已进入审核队列，尚未上架。提审时的 upload / publish 回包没有写进仓库（这一版之前没有台账记录）。**
+**结论：已上架，且线上包逐文件核对通过；Blue Argon 违规处置完成，早于商店给的约 2026-12-27 整改期限。提审时的 upload / publish 回包没有写进仓库（这一版之前没有台账记录）。**
 
 ## v2.3.1 — 2026-11-17 tag / **被驳回**（Blue Argon：远程托管代码）
 
