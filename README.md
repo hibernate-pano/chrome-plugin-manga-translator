@@ -250,6 +250,9 @@ To report a security problem, please do not open a public issue — see
 
 | Version | Status | Highlights |
 |---|---|---|
+| v2.3.3 | package final 2026-11-28; draft uploaded 2026-11-30, submission rejected on item metadata (`INVALID_ITEM_METADATA`), not in review | The OCR worker runs on the extension's own origin (`chrome.offscreen`, page-blob fallback on Chrome 110–112); Tesseract core and four language packs ship in the package; third-party notices ship in the package |
+| v2.3.2 | shipped (Chrome Web Store, 2026-11-29; `store:verify` exit 0) | Fixes the Blue Argon rejection: the three Tesseract CDN defaults are rewritten at build time, the language packs ship in the package, and the build fails on remotely loaded code or missing assets |
+| v2.3.1 | rejected (Blue Argon: remotely hosted code), never shipped; superseded by 2.3.2 | Same UI as 2.3.0; the store rejected it because the packaged files still contained loadable CDN URLs |
 | v2.3.0 | shipped (Chrome Web Store, 2026-11-15; `store:verify` exit 0) | 校正紙 UI: paper/ink/vermilion proof-sheet surfaces across the popup, settings, onboarding, HUD and reading panel |
 | v2.2.1 | superseded by 2.3.0 | Security patch: the HUD no longer offers a page a forgeable path to a cache-bypassing, billable retranslate, and provider endpoints are redacted from page-readable errors. Same cost panel as 2.2.0 |
 | v2.2.0 | superseded by 2.2.1 | The settings page estimates the month's spend from rates **you** enter — it shows 「未设置单价」 rather than a number when a cloud provider has no rate, because a total that silently omits half the month is worse than none |
