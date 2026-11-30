@@ -92,6 +92,16 @@
 | 翻译后继续翻译后续加载的图片 | `src/shared/app-config.ts:autoContinueEnabled`; `src/content/auto-translate-observer.ts:shouldAutoTranslateFollowUp` | readme: once you have translated a page, images that load later |
 | 用户启用扩展前不做任何图像处理 | `src/shared/app-config.ts:enabled: false`; `src/shared/app-config.ts:onboardingCompleted: false` | release: performs no image processing until the user enables the extension |
 
+## 实测覆盖（OCR 两种通道）
+
+「Chrome 110–112 退回页内 blob」这条承诺覆盖三个版本，但**只实测过两端**：
+
+- **Chrome 110**：真机跑过 —— `createDocument` 被拒，OCR 走页内 blob。
+- **Chrome 113+**：真机跑过 offscreen 通道（实测最高 158）。
+- **Chrome 111/112**：**未逐版本实测**。结论来自代码事实 —— `WORKERS` reason 自 Chrome 113 才引入，111/112 调 `createDocument` 的 `WORKERS` reason 不会成立，按此推断这两个版本同样退回页内 blob。
+
+写文案或验收时按这个口径说，不要写成「110–112 全部验过」。
+
 ## 已知的检查盲区
 
 脚本能守住的是「承诺所依赖的代码还在」和「文案没有悄悄改口」。它守不住下面这些：
