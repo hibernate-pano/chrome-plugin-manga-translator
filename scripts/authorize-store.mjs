@@ -38,16 +38,37 @@
  */
 
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+  copyFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const SCOPE = 'https://www.googleapis.com/auth/chromewebstore';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DEFAULT_CREDS = join(homedir(), '.config', 'mcp', 'mcp.json');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+/**
+ * Everything a test needs to drive this script without a network, exported so
+ * that substituting it is a supported operation rather than a monkey patch.
+ * `request` must stay the curl-based one in production: Node's fetch ignores
+ * HTTPS_PROXY (see `curlJson`).
+ */
+export const __hooks = {
+  request: curlJson,
+  log: line => console.log(line),
+};
+
+/** Incremented by `main()`. A test imports this module and asserts 0. */
+export const __mainRuns = { count: 0 };
 
 function parseArgs(argv) {
   const options = {
@@ -131,12 +152,13 @@ function findCredSlot(raw, wanted) {
   return null;
 }
 
-function readCreds(file) {
+export function readCreds(file, envSource = process.env) {
   const env = {
-    clientId: stripSecretPrefix(process.env.CWS_CLIENT_ID ?? ''),
-    clientSecret: stripSecretPrefix(process.env.CWS_CLIENT_SECRET ?? ''),
-    refreshToken: stripSecretPrefix(process.env.CWS_REFRESH_TOKEN ?? ''),
-    publisherId: stripSecretPrefix(process.env.CWS_PUBLISHER_ID ?? ''),
+    clientId: stripSecretPrefix(envSource.CWS_CLIENT_ID ?? ''),
+    clientSecret: stripSecretPrefix(envSource.CWS_CLIENT_SECRET ?? ''),
+    refreshToken: stripSecretPrefix(envSource.CWS_REFRESH_TOKEN ?? ''),
+    publisherId: stripSecretPrefix(envSource.CWS_PUBLISHER_ID ?? ''),
+    itemId: stripSecretPrefix(envSource.CWS_ITEM_ID ?? ''),
   };
   if (!existsSync(file)) {
     if (env.clientId && env.clientSecret) return { env, slot: null, file };
@@ -155,40 +177,54 @@ function readCreds(file) {
       env.refreshToken || stripSecretPrefix(block.CWS_REFRESH_TOKEN ?? ''),
     publisherId:
       env.publisherId || stripSecretPrefix(block.CWS_PUBLISHER_ID ?? ''),
-    itemId: stripSecretPrefix(block.CWS_ITEM_ID ?? ''),
+    // The env fallback mirrors `publisherId`: without it the only way an
+    // `CWS_ITEM_ID` in the environment reaches `--check` is through
+    // `options.itemId`, so either path alone silently loses the value.
+    itemId: env.itemId || stripSecretPrefix(block.CWS_ITEM_ID ?? ''),
   };
   return { env: merged, slot, file, raw };
 }
 
 /** curl is used for the token exchange because Node's fetch ignores the
  *  HTTPS_PROXY environment variable, and Google's endpoints are not
- *  reachable from this network without it. */
-function curlJson(url, body, proxy) {
-  const args = [
-    '-sS',
-    '-X',
-    'POST',
-    url,
-    '-H',
-    'Content-Type: application/x-www-form-urlencoded',
-  ];
+ *  reachable from this network without it.
+ *
+ *  `-w` appends the HTTP status after the body, so "the call succeeded" can
+ *  be reported as the status it actually returned rather than as the absence
+ *  of an exception. */
+function curlJson({ url, method = 'POST', headers = [], body, proxy }) {
+  const args = ['-sS', '-X', method, url];
+  for (const header of headers) args.push('-H', header);
   if (proxy) args.push('--proxy', proxy);
-  args.push('--data', body);
+  if (body !== undefined) args.push('--data', body);
+  args.push('-w', '\n%{http_code}');
   let stdout = '';
-  let stderr = '';
   try {
     stdout = execFileSync('curl', args, { encoding: 'utf8', timeout: 60_000 });
   } catch (error) {
-    stderr = error.stderr?.toString() ?? '';
-    throw new Error(`curl failed: ${stderr.trim() || error.message}`);
+    // `execFileSync` includes the command and args in `error.message`; the
+    // POST body contains OAuth secrets and the authorization code. Raw stderr
+    // is also untrusted, so report only the process exit metadata.
+    const exitCode = Number.isInteger(error.status) ? error.status : null;
+    const signal = typeof error.signal === 'string' ? error.signal : null;
+    const reason =
+      exitCode !== null
+        ? `exit code ${exitCode}`
+        : signal
+          ? `signal ${signal}`
+          : 'process error';
+    throw new Error(`curl failed (${reason})`);
   }
+  const cut = stdout.lastIndexOf('\n');
+  const status = Number.parseInt(stdout.slice(cut + 1).trim(), 10);
+  const raw = cut === -1 ? '' : stdout.slice(0, cut);
+  let json = null;
   try {
-    return JSON.parse(stdout);
+    json = JSON.parse(raw);
   } catch {
-    throw new Error(
-      `unexpected response from the token endpoint: ${stdout.slice(0, 300)}`
-    );
+    json = null;
   }
+  return { status, raw, json };
 }
 
 /**
@@ -277,91 +313,127 @@ function writeTokenBack({ slot, file }, refreshToken) {
   return true;
 }
 
-/** A token that was written is not a token that works. Read the item. */
-async function verifyWithApi({
+/**
+ * A token that was written is not a token that works. Read the item.
+ *
+ * Three outcomes, and the word used has to match what was proven:
+ *
+ *   verified            the refresh token was exchanged and the item was
+ *                       then read through the API with the resulting access
+ *                       token.
+ *   refresh-token-only  the exchange worked, but there is no item to read
+ *                       (no publisher id or no item id), so nothing about the
+ *                       token's store permissions was proven.
+ *   failed              the exchange or the read was refused.
+ *
+ * Only `verified` may exit 0: a run that exits 0 can be put behind `&&`, so
+ * "not checked" must not be indistinguishable from "checked and fine".
+ */
+export async function runCheck({
   clientId,
   clientSecret,
   refreshToken,
   publisherId,
   itemId,
   proxy,
+  log,
+  label = '--check',
 }) {
-  if (!publisherId || !itemId) {
-    console.log(
-      '[authorize] no publisher id / item id — skipping the API check'
-    );
-    return;
-  }
-  const token = curlJson(
-    TOKEN_URL,
-    new URLSearchParams({
+  const tokenResponse = __hooks.request({
+    url: TOKEN_URL,
+    headers: ['Content-Type: application/x-www-form-urlencoded'],
+    body: new URLSearchParams({
       client_id: clientId,
       client_secret: clientSecret,
       refresh_token: refreshToken,
       grant_type: 'refresh_token',
     }).toString(),
-    proxy
-  );
-  if (!token?.access_token) {
-    throw new Error(
-      `the refresh token was refused: ${JSON.stringify(token).slice(0, 300)}`
-    );
-  }
-  const url = `https://chromewebstore.googleapis.com/v2/publishers/${publisherId}/items/${itemId}:fetchStatus`;
-  const args = [
-    '-sS',
-    url,
-    '-H',
-    `Authorization: Bearer ${token.access_token}`,
-  ];
-  if (proxy) args.push('--proxy', proxy);
-  const body = execFileSync('curl', args, {
-    encoding: 'utf8',
-    timeout: 60_000,
+    proxy,
   });
-  const parsed = JSON.parse(body);
+  const token = tokenResponse.json;
+  if (tokenResponse.status !== 200 || !token?.access_token) {
+    const error = token?.error ?? `HTTP ${tokenResponse.status}`;
+    const description = token?.error_description
+      ? ` (${token.error_description})`
+      : '';
+    log(
+      `[authorize] ${label}: failed - the refresh token was refused: ${error}${description}`
+    );
+    return { state: 'failed', exitCode: 1 };
+  }
+
+  const missing = [];
+  if (!publisherId) missing.push('publisher id');
+  if (!itemId) missing.push('item id');
+  if (missing.length > 0) {
+    log(
+      `[authorize] ${label}: refresh token is valid (API check skipped: no ${missing.join(', no ')})`
+    );
+    return { state: 'refresh-token-only', exitCode: 2 };
+  }
+
+  const url = `https://chromewebstore.googleapis.com/v2/publishers/${publisherId}/items/${itemId}:fetchStatus`;
+  const statusResponse = __hooks.request({
+    url,
+    method: 'GET',
+    headers: [`Authorization: Bearer ${token.access_token}`],
+    proxy,
+  });
+  log(`[authorize] API check: HTTP ${statusResponse.status} from ${url}`);
+  if (statusResponse.status !== 200 || !statusResponse.json) {
+    log(
+      `[authorize] ${label}: failed - the API read was refused: HTTP ${statusResponse.status} ${statusResponse.raw.slice(0, 300)}`
+    );
+    return { state: 'failed', exitCode: 1 };
+  }
+  const parsed = statusResponse.json;
   const submitted = parsed?.submittedItemRevisionStatus?.state ?? '(none)';
   const published = parsed?.publishedItemRevisionStatus?.state ?? '(none)';
-  console.log(
-    `[authorize] API check: submitted=${submitted} published=${published}`
-  );
+  log(`[authorize] API check: submitted=${submitted} published=${published}`);
+  log(`[authorize] ${label}: verified - the current token works`);
+  return { state: 'verified', exitCode: 0 };
 }
 
-async function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const { env, slot, file } = readCreds(options.creds);
+export async function main(
+  argv = process.argv.slice(2),
+  envSource = process.env
+) {
+  __mainRuns.count += 1;
+  const log = line => __hooks.log(line);
+  const options = parseArgs(argv);
+  const { env, slot, file } = readCreds(options.creds, envSource);
 
   if (!env.clientId || !env.clientSecret) {
     throw new Error(
       `CLIENT_ID / CLIENT_SECRET not found in ${options.creds} or the environment`
     );
   }
-  console.log(`[authorize] client id: ${mask(env.clientId)}`);
-  console.log(`[authorize] client secret: ${mask(env.clientSecret)}`);
-  console.log(`[authorize] current refresh token: ${mask(env.refreshToken)}`);
-  console.log(`[authorize] credentials file: ${file}`);
+  log(`[authorize] client id: ${mask(env.clientId)}`);
+  log(`[authorize] client secret: ${mask(env.clientSecret)}`);
+  log(`[authorize] current refresh token: ${mask(env.refreshToken)}`);
+  log(`[authorize] credentials file: ${file}`);
 
   if (options.dryRun) {
-    console.log(
-      '[authorize] --dry-run: nothing was requested and nothing was written'
-    );
-    return;
+    log('[authorize] --dry-run: nothing was requested and nothing was written');
+    return 0;
   }
 
   if (options.check) {
     if (!env.refreshToken) {
       throw new Error('no refresh token to check');
     }
-    await verifyWithApi({
+    // Returns rather than throws: `refresh-token-only` has its own exit code,
+    // and the tail `.catch` would flatten it into `failed`.
+    const result = await runCheck({
       clientId: env.clientId,
       clientSecret: env.clientSecret,
       refreshToken: env.refreshToken,
       publisherId: env.publisherId,
       itemId: options.itemId || env.itemId,
       proxy: options.proxy,
+      log,
     });
-    console.log('[authorize] --check: the current token works');
-    return;
+    return result.exitCode;
   }
 
   const port = 42800 + Math.floor(Math.random() * 2000);
@@ -370,57 +442,90 @@ async function main() {
     port,
   });
 
-  console.log('[authorize] exchanging the code for a refresh token…');
-  const token = curlJson(
-    TOKEN_URL,
-    new URLSearchParams({
+  log('[authorize] exchanging the code for a refresh token…');
+  const tokenResponse = __hooks.request({
+    url: TOKEN_URL,
+    headers: ['Content-Type: application/x-www-form-urlencoded'],
+    body: new URLSearchParams({
       code,
       client_id: env.clientId,
       client_secret: env.clientSecret,
       redirect_uri: redirectUri,
       grant_type: 'authorization_code',
     }).toString(),
-    options.proxy
-  );
+    proxy: options.proxy,
+  });
+  const token = tokenResponse.json;
 
   if (!token?.refresh_token) {
     throw new Error(
-      `no refresh token in the response: ${JSON.stringify(token).slice(0, 300)}`
+      `no refresh token in the response: HTTP ${tokenResponse.status} ${tokenResponse.raw.slice(0, 300)}`
     );
   }
-  console.log(`[authorize] new refresh token: ${mask(token.refresh_token)}`);
+  log(`[authorize] new refresh token: ${mask(token.refresh_token)}`);
 
   if (options.printOnly) {
-    console.log('');
-    console.log(`CWS_REFRESH_TOKEN=${token.refresh_token}`);
-    console.log('');
-    console.log('[authorize] --print-only: nothing was written to disk');
-    return;
+    log('');
+    log(`CWS_REFRESH_TOKEN=${token.refresh_token}`);
+    log('');
+    log('[authorize] --print-only: nothing was written to disk');
+    return 0;
   }
 
   const written = writeTokenBack({ slot, file }, token.refresh_token);
   if (!written) {
-    console.log(
+    log(
       '[authorize] could not find where to write it — set CWS_REFRESH_TOKEN yourself:'
     );
-    console.log(`CWS_REFRESH_TOKEN=${token.refresh_token}`);
-    return;
+    log(`CWS_REFRESH_TOKEN=${token.refresh_token}`);
+    return 0;
   }
 
   if (options.verify) {
-    await verifyWithApi({
+    const result = await runCheck({
       clientId: env.clientId,
       clientSecret: env.clientSecret,
       refreshToken: token.refresh_token,
       publisherId: env.publisherId,
       itemId: options.itemId || env.itemId,
       proxy: options.proxy,
+      log,
+      label: 'verify',
     });
+    // A written token is not a verified one; `done` after a non-zero code
+    // would read as success.
+    if (result.exitCode !== 0) return result.exitCode;
   }
-  console.log('[authorize] done');
+  log('[authorize] done');
+  return 0;
 }
 
-main().catch(error => {
-  console.error(`[authorize] ${error.message}`);
-  process.exit(1);
-});
+/**
+ * Run only when this file is the entry point. Without the guard, importing
+ * the module in a test executes the whole flow; `__mainRuns` is asserted to
+ * stay 0 after import so the guard cannot be deleted silently.
+ */
+function entryRealPath() {
+  if (process.argv[1] === undefined) return null;
+  try {
+    // macOS symlinks /tmp to /private/tmp: a plain `resolve` would compare two
+    // different spellings of the same file and decide the script is imported.
+    return realpathSync(process.argv[1]);
+  } catch {
+    return resolve(process.argv[1]);
+  }
+}
+
+const invokedDirectly =
+  entryRealPath() === realpathSync(fileURLToPath(import.meta.url));
+
+if (invokedDirectly) {
+  main()
+    .then(code => {
+      process.exitCode = code ?? 0;
+    })
+    .catch(error => {
+      console.error(`[authorize] ${error.message}`);
+      process.exitCode = 1;
+    });
+}
