@@ -200,7 +200,14 @@ function curlJson({ url, method = 'POST', headers = [], body, proxy }) {
   args.push('-w', '\n%{http_code}');
   let stdout = '';
   try {
-    stdout = execFileSync('curl', args, { encoding: 'utf8', timeout: 60_000 });
+    stdout = execFileSync('curl', args, {
+      encoding: 'utf8',
+      timeout: 60_000,
+      // `execFileSync` defaults to `inherit` for stderr, which would let
+      // curl's own diagnostics (`-sS`) bypass the sanitising below and reach
+      // the terminal. Capture it into the error and drop it.
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
   } catch (error) {
     // `execFileSync` includes the command and args in `error.message`; the
     // POST body contains OAuth secrets and the authorization code. Raw stderr

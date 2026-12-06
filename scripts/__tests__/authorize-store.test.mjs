@@ -312,6 +312,66 @@ describe('entry point', () => {
     );
   });
 
+  it("does not inherit curl's stderr into the terminal", () => {
+    const dir = tempDir();
+    const marker = join(dir, 'curl-was-called');
+    const fakeBin = join(dir, 'bin');
+    execFileSync('mkdir', ['-p', fakeBin]);
+    const fakeCurl = join(fakeBin, 'curl');
+    // `-sS` reports curl's own failures on stderr. The script's invariant is
+    // that no byte from the child reaches the terminal, so this marker has to
+    // be captured and dropped, not inherited. The test above proves our throw
+    // text is clean; this one proves the child's bytes are.
+    writeFileSync(
+      fakeCurl,
+      [
+        '#!/bin/sh',
+        `touch "${marker}"`,
+        "printf 'STDERR_MARKER: curl: (7) failed\\n' >&2",
+        'exit 7',
+      ].join('\n')
+    );
+    chmodSync(fakeCurl, 0o755);
+
+    const credsFile = join(dir, 'creds.json');
+    writeFileSync(
+      credsFile,
+      JSON.stringify({
+        CWS_CLIENT_ID: 'DEMO_CLIENT_ID_MARKER',
+        CWS_CLIENT_SECRET: 'DEMO_SECRET_MARKER',
+        CWS_REFRESH_TOKEN: 'DEMO_REFRESH_MARKER',
+        CWS_PUBLISHER_ID: 'publisher',
+        CWS_ITEM_ID: 'item',
+      })
+    );
+
+    let output = '';
+    let code = 0;
+    try {
+      output = execFileSync(
+        process.execPath,
+        [scriptPath, '--check', '--creds', credsFile],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${fakeBin}:${process.env.PATH}`,
+          },
+        }
+      );
+    } catch (error) {
+      output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+      code = error.status;
+    }
+
+    expect(existsSync(marker)).toBe(true);
+    // With `stdio` left at its default, curl's stderr is inherited by the
+    // script and arrives here through the pipe — this assertion fails.
+    expect(output).not.toContain('STDERR_MARKER');
+    expect(code).toBe(1);
+    expect(output).toContain('curl failed (exit code 7)');
+  });
+
   it('drives the whole script through the real curl path, so the marker can fire', () => {
     const dir = tempDir();
     const marker = join(dir, 'curl-was-called');
