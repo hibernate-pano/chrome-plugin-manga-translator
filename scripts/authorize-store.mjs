@@ -202,8 +202,18 @@ function curlJson({ url, method = 'POST', headers = [], body, proxy }) {
   try {
     stdout = execFileSync('curl', args, { encoding: 'utf8', timeout: 60_000 });
   } catch (error) {
-    const stderr = error.stderr?.toString() ?? '';
-    throw new Error(`curl failed: ${stderr.trim() || error.message}`);
+    // `execFileSync` includes the command and args in `error.message`; the
+    // POST body contains OAuth secrets and the authorization code. Raw stderr
+    // is also untrusted, so report only the process exit metadata.
+    const exitCode = Number.isInteger(error.status) ? error.status : null;
+    const signal = typeof error.signal === 'string' ? error.signal : null;
+    const reason =
+      exitCode !== null
+        ? `exit code ${exitCode}`
+        : signal
+          ? `signal ${signal}`
+          : 'process error';
+    throw new Error(`curl failed (${reason})`);
   }
   const cut = stdout.lastIndexOf('\n');
   const status = Number.parseInt(stdout.slice(cut + 1).trim(), 10);

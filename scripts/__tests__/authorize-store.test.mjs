@@ -261,6 +261,57 @@ describe('entry point', () => {
     }
   });
 
+  it('does not leak OAuth values when curl exits with no stderr', () => {
+    const dir = tempDir();
+    const marker = join(dir, 'curl-was-called');
+    const fakeBin = join(dir, 'bin');
+    execFileSync('mkdir', ['-p', fakeBin]);
+    const fakeCurl = join(fakeBin, 'curl');
+    writeFileSync(fakeCurl, `#!/bin/sh\ntouch "${marker}"\nexit 7\n`);
+    chmodSync(fakeCurl, 0o755);
+
+    const credsFile = join(dir, 'creds.json');
+    writeFileSync(
+      credsFile,
+      JSON.stringify({
+        CWS_CLIENT_ID: 'DEMO_CLIENT_ID_MARKER',
+        CWS_CLIENT_SECRET: 'DEMO_SECRET_MARKER',
+        CWS_REFRESH_TOKEN: 'DEMO_REFRESH_MARKER',
+        CWS_PUBLISHER_ID: 'publisher',
+        CWS_ITEM_ID: 'item',
+      })
+    );
+
+    let output = '';
+    let code = 0;
+    try {
+      output = execFileSync(
+        process.execPath,
+        [scriptPath, '--check', '--creds', credsFile],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${fakeBin}:${process.env.PATH}`,
+          },
+        }
+      );
+    } catch (error) {
+      output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+      code = error.status;
+    }
+
+    expect(existsSync(marker)).toBe(true);
+    expect(code).toBe(1);
+    expect(output).toContain('curl failed (exit code 7)');
+    expect(output).not.toContain('DEMO_CLIENT_ID_MARKER');
+    expect(output).not.toContain('DEMO_SECRET_MARKER');
+    expect(output).not.toContain('DEMO_REFRESH_MARKER');
+    expect(output).not.toContain(
+      'client_secret=DEMO_SECRET_MARKER&refresh_token=DEMO_REFRESH_MARKER'
+    );
+  });
+
   it('drives the whole script through the real curl path, so the marker can fire', () => {
     const dir = tempDir();
     const marker = join(dir, 'curl-was-called');
