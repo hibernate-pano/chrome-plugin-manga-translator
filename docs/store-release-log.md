@@ -26,8 +26,9 @@
 | 阻塞：条目元数据不满足提审要求 | 商店没有指出具体字段；项目负责人 2026-11-30 向 Jasper 要 Dashboard 侧的可见性；该阻塞已于 2026-12-06 解决（补 `offscreen` 权限理由后过审上线，见下两行） | **已解除** |
 | 过审上线（约 2026-12-06） | 公开页 `https://chromewebstore.google.com/detail/llicfmiagjiknidigpdcnogfeheogpfd` → `Version 2.3.3` · `Updated December 6, 2026`；线上 CRX 302 → `LLICFMIAGJIKNIDIGPDCNOGFEHEOGPFD_2_3_3_0.crx`；`fetchStatus`（2026-12-12）：`published=PUBLISHED` 2.3.3（`deployPercentage` 100）、`submitted=null` | **PUBLISHED**（2.3.3） |
 | 上架后 `store:verify`（2026-12-12） | `pnpm store:verify release/manga-translator-v2.3.3-public.zip` → **exit 0**：`expected version 2.3.3` / `live version 2.3.3`；expected 40 / live 40，`files differing 0` / `missing 0` / `extra 0`；`verdict: OK — the live CRX is the package`；上传件 9,990,562 B，sha256 `2afb5eb7…` | **线上包 = 提审包** |
+| tag + GitHub Release（2026-12-12） | tag `v2.3.3`（annotated，tag 对象 `6436936d…` → commit `2c8ea54`）+ Release https://github.com/hibernate-pano/chrome-plugin-manga-translator/releases/tag/v2.3.3 （Latest） | **已发布** |
 
-**结论：已上架 PUBLISHED 2.3.3（2026-12-06）：公开页 `Version 2.3.3` · `Updated December 6, 2026`，线上 CRX 为 `2_3_3_0`，`store:verify` 逐文件核对 exit 0（40/40，`files differing 0`）。2026-11-30 首次提审被 `INVALID_ITEM_METADATA` 拦下——不是 token 问题，是缺 `offscreen` 权限的隐私权理由；补上理由后重新提交，约 2026-12-06 过审上线。tag `v2.3.2`/`v2.3.3` 待推（等批准）。**
+**结论：已上架 PUBLISHED 2.3.3（2026-12-06）：公开页 `Version 2.3.3` · `Updated December 6, 2026`，线上 CRX 为 `2_3_3_0`，`store:verify` 逐文件核对 exit 0（40/40，`files differing 0`）。2026-11-30 首次提审被 `INVALID_ITEM_METADATA` 拦下——不是 token 问题，是缺 `offscreen` 权限的隐私权理由；补上理由后重新提交，约 2026-12-06 过审上线。tag `v2.3.2`/`v2.3.3` 已推送（annotated），对应 GitHub Release。**
 
 ### 2.3.3 的四个哈希是同一内容的多次打包（2026-11-30）
 
@@ -50,6 +51,7 @@ zip 头里存 mtime，同一份源码重建只改哈希、不改内容；条目�
 | 公开页（2026-11-30 复核） | `https://chromewebstore.google.com/detail/llicfmiagjiknidigpdcnogfeheogpfd` → `Version 2.3.2` · `Updated November 29, 2026` · 10.53 MiB | **PUBLISHED**（2.3.2） |
 | 线上 CRX（2026-11-30） | `clients2.google.com/service/update2/crx?...` 302 → `LLICFMIAGJIKNIDIGPDCNOGFEHEOGPFD_2_3_2_0.crx`，11,038,270 B，sha256 `a0cd1eb5…` | 线上就是 2.3.2 |
 | 逐文件核对（2026-11-30） | `pnpm store:verify release/manga-translator-v2.3.2-public.zip` → **exit 0**：expected 36 / live 36，`files differing 0 / missing 0 / extra 0`（`manifest.update_url` 与 `_metadata/verified_contents.json` 是商店签名时注入，按 2.2.1 起的归一化排除） | **线上包 = 提审包** |
+| tag + GitHub Release（2026-12-12） | tag `v2.3.2`（annotated，tag 对象 `94095ca7…` → commit `bf72dd8`）+ Release https://github.com/hibernate-pano/chrome-plugin-manga-translator/releases/tag/v2.3.2 | **已发布** |
 
 **结论：已上架，且线上包逐文件核对通过；Blue Argon 违规处置完成，早于商店给的约 2026-12-27 整改期限。提审时的 upload / publish 回包没有写进仓库（这一版之前没有台账记录）。**
 
