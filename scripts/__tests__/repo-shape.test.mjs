@@ -2,11 +2,12 @@
  * The repository's shape, pinned.
  *
  * The root instruction file used to carry a directory tree and a list of
- * things that do not exist ("there is no src/api/ or src/hooks/"). Both were
- * prose that a reader had to trust and a contributor had to remember to
- * update; both had already drifted (the tree omitted `src/lib/` and
- * `src/offscreen/`). The tree is now this test's expectation, so a new
- * top-level source directory fails here and the fix is one line in one file.
+ * directories that do not exist. Those were prose a reader had to trust and a
+ * contributor had to remember to update; the tree had already drifted (it
+ * omitted `src/lib/` and `src/offscreen/`), and the absence list was easy to
+ * contradict silently. Both are now expectations here, so a new top-level
+ * source directory or a reintroduced catch-all fails this test and the fix is
+ * one line in one file.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -57,7 +58,9 @@ describe('repository shape', () => {
     expect(config).not.toMatch(/'react-vendor':\s*\[[^\]]*'react-dom'/);
   });
 
-  it('does not reintroduce the directories the instructions say are absent', () => {
+  it('keeps src/api and src/hooks absent', () => {
+    // No catch-all directories: transport code lives in background/,
+    // services/ and utils/, and hooks sit next to the components using them.
     for (const absent of ['api', 'hooks']) {
       expect(() => statSync(join(repoRoot, 'src', absent))).toThrow();
     }

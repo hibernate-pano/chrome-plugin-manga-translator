@@ -1,7 +1,8 @@
 # AGENTS.md
 
-What is here is only what no check can tell you. Everything else is enforced by
-`pnpm verify`, ESLint, Prettier, `tsconfig`, or a test named after the rule.
+Most conventions are enforced by `pnpm verify`, ESLint, Prettier, `tsconfig`,
+or a test named after the rule. Judgment calls no check can make are below;
+`CONTRIBUTING.md` has the rest.
 
 ## Before you call it done
 
@@ -9,9 +10,11 @@ What is here is only what no check can tell you. Everything else is enforced by
 pnpm verify
 ```
 
-That runs exactly the commands CI runs, in CI's order. A test
-(`scripts/__tests__/verify-parity.test.mjs`) fails if the two ever diverge, so
-do not maintain a second list anywhere.
+That runs CI's verify steps in CI's order, except
+`node scripts/check-public-build.mjs`: it needs a credential-free clean
+checkout, so only CI runs it. A test
+(`scripts/__tests__/verify-parity.test.mjs`) fails if the lists drift, so do
+not keep a second one anywhere.
 
 ## Things a green build will not tell you
 
@@ -28,9 +31,9 @@ is why `--source-only` runs after injection.
 **The content script's size is a page-load cost, not a build metric.**
 `dist/content.js` has a 200 KB budget. The pre-build consistency check cannot
 measure it (no `dist/` yet) and deliberately passes; only the post-build call
-and `pnpm release:check` are real. Two regressions have already shipped from
-`manualChunks` lumping React and ReactDOM together — that is why the vendor
-chunks are separate and pinned by a test.
+and `pnpm release:check` are real. Two regressions were already caught by it,
+both from `manualChunks` lumping React and ReactDOM together — that is why the
+vendor chunks are separate and pinned by a test.
 
 **Store material is evidence, not decoration.** The demo pages must have their
 dialogue burned into the pixels: the extension sends the image to a vision
@@ -49,3 +52,11 @@ than by whatever the dashboard last saved.
 checked, put it in `scripts/__tests__/` and drop the paragraph. Two examples
 already live there: the repository's directory shape, and the vendor-chunk
 split.
+
+**Naming.** Components, their files and types are PascalCase; functions,
+variables and selectors are camelCase (`use` prefix for hooks); constants and
+enum values are UPPER_SNAKE_CASE.
+
+**State.** Subscribe to a slice, never the whole store:
+`useAppConfigStore(state => state.enabled)`. Selectorless calls re-render on
+every change.
