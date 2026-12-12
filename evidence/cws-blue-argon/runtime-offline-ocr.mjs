@@ -26,6 +26,12 @@
  * snapshots are the replayable raw record. Both land in `runtime-network.json`
  * next to the timestamped request list.
  *
+ * The JSON is bound to its inputs: it records `git rev-parse HEAD` and the
+ * SHA-256 of `pnpm-lock.yaml`, and the run fails when the worktree is dirty
+ * (apart from the two files this script writes). A lockfile that no longer
+ * matches the committed evidence is reported as a warning, because the old
+ * evidence is invalidated by the re-record.
+ *
  * Usage:
  *   node evidence/cws-blue-argon/runtime-offline-ocr.mjs [--dist dist] [--out dir]
  *
@@ -44,6 +50,11 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { Cdp, sleep } from '../../scripts/lib/cdp.mjs';
+import {
+  isOffscreenProven,
+  offscreenTopLevel,
+  readGitProvenance,
+} from '../../scripts/lib/evidence-provenance.mjs';
 import { urlLoadsExtensionAsset } from '../../scripts/lib/tesseract-assets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -470,11 +481,99 @@ function buildStoredConfig({ version }, baseUrl) {
   };
 }
 
+/**
+ * Which dirty files belong to this run rather than to the source tree.
+ *
+ * Re-recording overwrites `runtime-network.json` and the screenshot, so a
+ * second run would otherwise refuse its own previous output as a dirty tree.
+ * Everything else — including the script itself and the log — still counts.
+ */
+function filterOwnOutputs(dirtyFiles, options) {
+  const outRelative = path.relative(repoRoot, options.out);
+  if (outRelative.startsWith('..') || path.isAbsolute(outRelative)) {
+    return dirtyFiles;
+  }
+  const ownOutputs = ['runtime-network.json', 'runtime-offline-ocr.png'].map(
+    name => path.posix.join(outRelative.split(path.sep).join('/'), name)
+  );
+  return dirtyFiles.filter(entry => {
+    const renamedTo = entry.path.includes(' -> ')
+      ? entry.path.split(' -> ')[1]
+      : entry.path;
+    return !ownOutputs.includes(renamedTo);
+  });
+}
+
+/**
+ * Warn when the committed evidence was recorded against a different lockfile.
+ *
+ * The evidence JSON is a claim about a build. Dependency changes are allowed
+ * to invalidate it, but the invalidation has to be visible: silently
+ * overwriting the file would make the old claim disappear without a trace.
+ */
+function lockfileAgainstCommittedEvidence(lockSha256) {
+  const committedPath = path.join(
+    repoRoot,
+    'evidence',
+    'cws-blue-argon',
+    'runtime-network.json'
+  );
+  if (!existsSync(committedPath)) return null;
+  let committed;
+  try {
+    committed = JSON.parse(readFileSync(committedPath, 'utf8'));
+  } catch {
+    console.warn(
+      `[runtime] WARNING: cannot parse ${path.relative(repoRoot, committedPath)}; lockfile binding not compared`
+    );
+    return null;
+  }
+  const recorded = committed?.provenance?.lockfileSha256;
+  if (typeof recorded !== 'string') {
+    console.warn(
+      '[runtime] WARNING: the committed evidence predates lockfile provenance; this run adds it'
+    );
+    return null;
+  }
+  if (recorded !== lockSha256) {
+    console.warn(
+      `[runtime] WARNING: committed evidence records pnpm-lock.yaml sha256 ${recorded}, current is ${lockSha256}; the old evidence is invalidated by this run`
+    );
+    return false;
+  }
+  return true;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(path.join(options.dist, 'manifest.json'))) {
     throw new Error(`no manifest in ${options.dist}; run pnpm build:public`);
   }
+
+  /*
+   * Bind the evidence to the tree that produced it. A clean worktree is
+   * required: an uncommitted edit means the SHA in the file does not describe
+   * the build that ran. The two files this script writes are exempt because
+   * re-recording necessarily modifies them.
+   */
+  const provenance = readGitProvenance(repoRoot);
+  const dirtyFiles = filterOwnOutputs(provenance.dirtyFiles, options);
+  const lockfileMatchesCommitted = lockfileAgainstCommittedEvidence(
+    provenance.lockfileSha256
+  );
+  provenance.worktreeClean = dirtyFiles.length === 0;
+  provenance.dirtyFiles = dirtyFiles;
+  provenance.lockfileMatchesCommittedEvidence = lockfileMatchesCommitted;
+  console.log(
+    `[runtime] provenance: head=${provenance.head} pnpm-lock.yaml sha256=${provenance.lockfileSha256} worktree=${provenance.worktreeClean ? 'clean' : 'dirty'}`
+  );
+  check(
+    'the evidence run is bound to a clean worktree',
+    provenance.worktreeClean,
+    provenance.worktreeClean
+      ? provenance.head
+      : dirtyFiles.map(entry => `${entry.status} ${entry.path}`).join(', ')
+  );
 
   let transportSummary = null;
 
@@ -935,9 +1034,10 @@ async function main() {
 
     /*
      * The offscreen document is the transport this run is supposed to use.
-     * Its target is identified by exact URL: the iframe fallback opens the
-     * same page with `#ocr-frame=<token>`, so equality separates the two
-     * roles and stays correct after the iframe channel is removed.
+     * Its target is identified by exact URL. The removed extension-origin
+     * iframe channel used the same document with a `#ocr-frame=<token>`
+     * fragment; exact equality would have separated the two, and there is
+     * only one role left to find now.
      */
     const offscreenUrl = `chrome-extension://${extensionId}/${OFFSCREEN_DOCUMENT_PATH}`;
     const offscreenTargetInfos = await ledger
@@ -1139,17 +1239,29 @@ async function main() {
     const offscreenTargets = [...ledger.targets.values()].filter(
       target => target.url === offscreenUrl
     );
-    const offscreenTopLevel = offscreenLive
-      ? offscreenLive.isTopLevel === true
-      : null;
-    const offscreenOk =
-      offscreenTargets.length > 0 && offscreenTopLevel !== false;
+    const offscreenTopLevelState = offscreenTopLevel(offscreenLive);
+    /*
+     * A target with the right URL is not enough: the old iframe channel used
+     * the same document. Only a live probe that says `isTopLevel === true`
+     * proves the offscreen document. When the probe is missing (`null`) the
+     * run is inconclusive and must fail, not pass by default.
+     */
+    const offscreenOk = isOffscreenProven(offscreenTargets, offscreenLive);
+    const offscreenInconclusive =
+      offscreenTargets.length > 0 && offscreenTopLevelState === null;
+    const seenTargets = [...ledger.targets.values()]
+      .map(target => `${target.type}:${target.url}`)
+      .join(', ');
     check(
       'the OCR ran in the extension offscreen document (chrome-extension://…/offscreen.html)',
       offscreenOk,
       offscreenOk
-        ? `type=${offscreenTargets.map(target => target.type).join('+')} topLevel=${offscreenTopLevel} firstSeen=${new Date(offscreenTargets[0].firstSeenAt).toISOString()} via=${offscreenTargets[0].sources.join('+')}`
-        : `no top-level target with url ${offscreenUrl}; seen: ${[...ledger.targets.values()].map(target => `${target.type}:${target.url}`).join(', ')}`
+        ? `type=${offscreenTargets.map(target => target.type).join('+')} topLevel=true firstSeen=${new Date(offscreenTargets[0].firstSeenAt).toISOString()} via=${offscreenTargets[0].sources.join('+')}`
+        : offscreenInconclusive
+          ? `INCONCLUSIVE: ${offscreenTargets.length} target(s) with url ${offscreenUrl}, but the live state could not be read; null is not proof`
+          : offscreenTargets.length === 0
+            ? `no target with url ${offscreenUrl}; seen: ${seenTargets}`
+            : `target with url ${offscreenUrl} is not top-level (topLevel=${offscreenTopLevelState}); seen: ${seenTargets}`
     );
 
     const blobTargets = [...ledger.targets.values()].filter(target =>
@@ -1175,13 +1287,16 @@ async function main() {
     transportSummary = {
       used: transport,
       basis: [
-        `${offscreenTargets.length} target(s) with url ${offscreenUrl} (type=${offscreenTargets.map(target => target.type).join('+') || 'none'}, topLevel=${offscreenTopLevel})`,
+        `${offscreenTargets.length} target(s) with url ${offscreenUrl} (type=${offscreenTargets.map(target => target.type).join('+') || 'none'}, topLevel=${offscreenTopLevelState})`,
         `${blobWorkerTargets.length} blob: worker target(s)`,
         `${deadWeightUrls.length} bare .wasm request(s)`,
       ].join('; '),
       offscreen: {
         url: offscreenUrl,
         found: offscreenTargets.length > 0,
+        proven: offscreenOk,
+        inconclusive: offscreenInconclusive,
+        topLevel: offscreenTopLevelState,
         targets: offscreenTargets.map(target => ({
           targetId: target.targetId,
           type: target.type,
@@ -1234,6 +1349,10 @@ async function main() {
       JSON.stringify(
         {
           capturedAt: new Date().toISOString(),
+          provenance: {
+            ...provenance,
+            capturedAt: new Date().toISOString(),
+          },
           extensionId,
           source: `http://127.0.0.1:${port}`,
           transport: transportSummary,

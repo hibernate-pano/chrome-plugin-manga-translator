@@ -8,14 +8,14 @@
     <!--
       Extension-origin host for the Tesseract worker.
 
-      Loaded two ways, both at the extension's origin so the hosting page's
-      CSP cannot block the worker:
-        - as an offscreen document, created by the service worker;
-        - as a hidden iframe embedded by the content script.
+      Loaded one way: as an offscreen document created by the service worker
+      with `chrome.offscreen.createDocument` (reason `WORKERS`, Chrome 113+).
+      It is never embedded in a web page. On Chrome 110–112 the offscreen
+      path is unavailable and OCR falls back to the content script's
+      page-origin blob worker, which does not load this page.
 
-      `offscreen.js` is a Vite entry (see `vite.config.ts`); it decides which
-      role this page is playing. Nothing here is inline script, so the
-      extension pages CSP applies unchanged.
+      `offscreen.js` is a Vite entry (see `vite.config.ts`). Nothing here is
+      inline script, so the extension pages CSP applies unchanged.
     -->
     <script type="module" src="./offscreen.js"></script>
   </body>
