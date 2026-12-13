@@ -30,7 +30,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type-check": "node scripts/inject-env-config.mjs && tsc --noEmit",
-    "prepare": "husky install"
+    "prepare": "husky install",
+    "verify": "pnpm format:check && pnpm lint:strict && pnpm type-check && pnpm test:coverage && pnpm check:claims && pnpm build && pnpm release:check"
   },
   "keywords": [
     "chrome-extension",
