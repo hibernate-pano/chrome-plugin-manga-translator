@@ -53,9 +53,9 @@ checked, put it in `scripts/__tests__/` and drop the paragraph. Two examples
 already live there: the repository's directory shape, and the vendor-chunk
 split.
 
-**Naming.** Components, their files and types are PascalCase; functions,
-variables and selectors are camelCase (`use` prefix for hooks); constants and
-enum values are UPPER_SNAKE_CASE.
+**Naming.** Component names and types are PascalCase; functions, variables and
+selectors are camelCase (`use` prefix for hooks); constants and enum values are
+UPPER_SNAKE_CASE.
 
 **State.** Subscribe to a slice, never the whole store:
 `useAppConfigStore(state => state.enabled)`. Selectorless calls re-render on
