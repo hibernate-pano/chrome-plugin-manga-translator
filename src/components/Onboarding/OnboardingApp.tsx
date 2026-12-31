@@ -57,11 +57,18 @@ export interface OnboardingAppProps {
    * reloading the page.
    */
   onClose?: () => void;
+  /**
+   * Open the 3-minute setup wizard (pick a service, paste a key, translate
+   * the sample page). When provided, the "no provider yet" step sends the
+   * user there instead of closing onto the settings page.
+   */
+  onOpenSetupWizard?: () => void;
 }
 
 export const OnboardingApp: React.FC<OnboardingAppProps> = ({
   forceOpen,
   onClose,
+  onOpenSetupWizard,
 }) => {
   const onboardingCompleted = useAppConfigStore(
     state => state.onboardingCompleted
@@ -291,7 +298,8 @@ export const OnboardingApp: React.FC<OnboardingAppProps> = ({
         {step === 'ready' && (
           <ReadyStep
             onFinish={finish}
-            onConfigure={close}
+            onConfigure={onOpenSetupWizard ?? close}
+            wizardAvailable={Boolean(onOpenSetupWizard)}
             hasProvider={hasUsableProvider}
             localProvider={isLocalProvider}
             descriptionId={STEP_DESCRIPTION_ID.ready}
@@ -451,6 +459,8 @@ const ReadyStep: React.FC<{
    * way first.
    */
   onConfigure: () => void;
+  /** Whether the setup wizard is wired up behind this button. */
+  wizardAvailable: boolean;
   hasProvider: boolean;
   /**
    * Whether the translation runs on this machine.
@@ -462,7 +472,14 @@ const ReadyStep: React.FC<{
    */
   localProvider: boolean;
   descriptionId: string;
-}> = ({ onFinish, onConfigure, hasProvider, localProvider, descriptionId }) => (
+}> = ({
+  onFinish,
+  onConfigure,
+  wizardAvailable,
+  hasProvider,
+  localProvider,
+  descriptionId,
+}) => (
   <div className='space-y-5'>
     <div className='pt-4'>
       <h2
@@ -502,9 +519,13 @@ const ReadyStep: React.FC<{
           )
         ) : (
           <p>
-            还没有可以用的翻译后端。关掉这一步，页面会自动跳到「翻译后端」——
-            在那里选一个服务商，填上它给你的 API Key（本地 Ollama / LM Studio
-            不需要 Key）就能开始。
+            {wizardAvailable
+              ? '还没有可以用的翻译后端。点下面的按钮开始 3 分钟配置：选一家服务商 → 粘贴 API Key → 试翻一页示例漫画。'
+              : '还没有可以用的翻译后端。关掉这一步，页面会自动跳到「翻译后端」——在那里选一个服务商，填上它给你的 API Key（本地 Ollama / LM Studio 不需要 Key）就能开始。'}
+            <span className='mt-1 block'>
+              本地 Ollama / LM Studio 不需要
+              Key，可以在设置页「翻译后端」里配置。
+            </span>
           </p>
         )}
       </div>
@@ -542,7 +563,11 @@ const ReadyStep: React.FC<{
       data-onboarding-primary='true'
       className='inline-flex min-h-[44px] w-full items-center justify-center gap-2 border border-ink bg-ink px-4 text-sm font-semibold text-paper transition hover:bg-paper hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vermilion focus-visible:ring-offset-2 focus-visible:ring-offset-paper'
     >
-      {hasProvider ? '完成并启用翻译' : '去填写 API Key'}
+      {hasProvider
+        ? '完成并启用翻译'
+        : wizardAvailable
+          ? '开始 3 分钟配置'
+          : '去填写 API Key'}
       {hasProvider ? (
         <CheckCircle2 className='h-4 w-4' />
       ) : (

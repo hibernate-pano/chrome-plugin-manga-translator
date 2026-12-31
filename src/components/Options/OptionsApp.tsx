@@ -53,6 +53,7 @@ import {
 } from '@/shared/env-backends';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { OnboardingApp } from '@/components/Onboarding/OnboardingApp';
+import { SetupWizardApp } from '@/components/SetupWizard/SetupWizardApp';
 import { ThemePicker } from '@/components/theme-picker';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -486,6 +487,8 @@ const OptionsApp: React.FC = () => {
    * it back down.
    */
   const [reopenOnboarding, setReopenOnboarding] = useState(false);
+  /** Whether the 3-minute setup wizard modal is open. */
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
   // 只跟踪当前后端的连接状态：没有在用的后端就没有状态可言。
   const [providerHealth, setProviderHealth] = useState<
     'unknown' | 'healthy' | 'unhealthy'
@@ -1172,6 +1175,21 @@ const OptionsApp: React.FC = () => {
         )}
 
         <div className='mt-5 space-y-4'>
+          {providerType === 'openai-compatible' && !settings.apiKey && (
+            <div className='flex flex-wrap items-center justify-between gap-3 border border-ink bg-ink/[0.03] p-3'>
+              <p className='min-w-[12rem] flex-1 text-xs leading-relaxed text-ink-muted'>
+                第一次配置不知道从哪开始？向导会带你选服务商、粘贴 API Key，
+                再试翻一页示例漫画确认能用。
+              </p>
+              <button
+                type='button'
+                onClick={() => setSetupWizardOpen(true)}
+                className={PRIMARY_BUTTON}
+              >
+                3 分钟配置向导
+              </button>
+            </div>
+          )}
           {/*
             The presets. A new user's first obstacle is not the API key, it
             is that "base URL" and "model" are two things they have to know
@@ -1506,26 +1524,36 @@ const OptionsApp: React.FC = () => {
 
   return (
     <>
-      <OnboardingApp
-        forceOpen={reopenOnboarding}
-        onClose={() => {
-          setReopenOnboarding(false);
-          /*
-           * 向导最后一步让读者"去下面的表单里填 API Key"，而「翻译后端」
-           * 是设置页的第六个分组，中间隔着五组与技术有关的设置 —— 关掉
-           * 弹窗后读者落在页面顶部，屏幕上没有任何东西指向他要找的那一栏。
-           *
-           * 只有"一个后端都还没配好"时才替他滚过去：只是想再读一遍引导
-           * 的人，不该被夺走滚动位置。
-           */
-          if (!useAppConfigStore.getState().isProviderConfigured()) {
-            requestAnimationFrame(() => {
-              document
-                .getElementById('section-providers')
-                ?.scrollIntoView?.({ block: 'start' });
-            });
-          }
-        }}
+      {!setupWizardOpen && (
+        <OnboardingApp
+          forceOpen={reopenOnboarding}
+          onOpenSetupWizard={() => {
+            setReopenOnboarding(false);
+            setSetupWizardOpen(true);
+          }}
+          onClose={() => {
+            setReopenOnboarding(false);
+            /*
+             * 向导最后一步让读者"去下面的表单里填 API Key"，而「翻译后端」
+             * 是设置页的第六个分组，中间隔着五组与技术有关的设置 —— 关掉
+             * 弹窗后读者落在页面顶部，屏幕上没有任何东西指向他要找的那一栏。
+             *
+             * 只有"一个后端都还没配好"时才替他滚过去：只是想再读一遍引导
+             * 的人，不该被夺走滚动位置。
+             */
+            if (!useAppConfigStore.getState().isProviderConfigured()) {
+              requestAnimationFrame(() => {
+                document
+                  .getElementById('section-providers')
+                  ?.scrollIntoView?.({ block: 'start' });
+              });
+            }
+          }}
+        />
+      )}
+      <SetupWizardApp
+        open={setupWizardOpen}
+        onClose={() => setSetupWizardOpen(false)}
       />
       {/*
         校正纸：整页只有一层滚动。
@@ -1567,6 +1595,13 @@ const OptionsApp: React.FC = () => {
                 </p>
               </div>
               <div className='flex flex-wrap items-center gap-2'>
+                <button
+                  type='button'
+                  onClick={() => setSetupWizardOpen(true)}
+                  className={`${GHOST_BUTTON} whitespace-nowrap`}
+                >
+                  配置向导
+                </button>
                 <button
                   type='button'
                   onClick={() => setReopenOnboarding(true)}
