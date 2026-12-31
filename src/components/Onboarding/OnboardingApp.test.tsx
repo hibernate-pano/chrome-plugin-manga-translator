@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -406,5 +406,23 @@ describe('OnboardingApp 文字对比度', () => {
     expect(rules.length).toBeGreaterThanOrEqual(2);
     expect(rules[0]?.className).toContain('bg-vermilion');
     expect(rules[1]?.className).not.toContain('bg-vermilion');
+  });
+});
+
+describe('OnboardingApp 配置向导入口', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  it('hands a provider-less user to the 3-minute setup wizard when wired up', async () => {
+    const user = userEvent.setup();
+    const onOpenSetupWizard = vi.fn();
+    render(<OnboardingApp onOpenSetupWizard={onOpenSetupWizard} />);
+
+    await user.click(screen.getByRole('button', { name: /下一步/ }));
+    await user.click(screen.getByRole('button', { name: /开始 3 分钟配置/ }));
+
+    expect(onOpenSetupWizard).toHaveBeenCalledTimes(1);
+    expect(useAppConfigStore.getState().enabled).toBe(false);
   });
 });

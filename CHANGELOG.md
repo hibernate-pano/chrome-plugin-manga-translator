@@ -5,6 +5,44 @@ All notable changes to the chrome-plugin-manga-translator are documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.4] - 2026-12-31
+
+### Added
+
+- **3 分钟配置向导.** A first-time user's real obstacle is not the settings
+  page — it is not knowing which service to pick, where the key comes from,
+  or whether the key works until a manga page fails with an English protocol
+  error. The settings page and the onboarding modal now offer a three-step
+  wizard: choose one of the five provider presets → paste the API key (with
+  a link straight to that service's key page) → translate a built-in sample
+  manga page whose Japanese dialogue is burned into the pixels
+  (`public/sample/sample-page.jpg`, 512×768, ~180 KB). The sample goes through
+  the same prompt and provider path a real page uses, so success is proof
+  that images, the model and the key all work, not just that `/models`
+  answered. On success the wizard shows the detected bubbles with their
+  translations and enables the extension; on failure it says which step
+  failed, whether the key, the network, quota or the model is at fault, and
+  lists the fixes in plain Chinese.
+- **Readable setup diagnostics**
+  (`src/shared/setup-diagnostics.ts`). Classifies a failed sample
+  translation by HTTP status and message into key / quota / rate limit /
+  model / network / provider-service / parse / unknown, each with a headline,
+  an explanation and ordered fixes. The technical detail is stripped of
+  endpoint addresses and credential-shaped strings, and the 「复制诊断信息」
+  button copies a report that contains no key, endpoint or page URL.
+- **Wizard entry points.** The onboarding's "no provider yet" step now leads
+  into the wizard; the settings header has a 「配置向导」 button for existing
+  users, and the provider card shows a 「3 分钟配置向导」 callout while no key
+  is filled in. The wizard prefills the matching preset and saved key when
+  reopened.
+
+### Changed
+
+- The wizard saves the chosen preset and key only when the sample
+  translation is started, so nothing typed is lost on failure, but a closed
+  wizard never rewrites an existing configuration. The extension is enabled
+  only when the user confirms after a successful translation.
+
 ## [2.3.3] - 2026-11-28
 
 ### Fixed
