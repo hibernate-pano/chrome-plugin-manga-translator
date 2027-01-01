@@ -250,7 +250,8 @@ To report a security problem, please do not open a public issue — see
 
 | Version | Status | Highlights |
 |---|---|---|
-| v2.3.3 | package final 2026-11-28; draft uploaded 2026-11-30, submission rejected on item metadata (`INVALID_ITEM_METADATA`), not in review | The OCR worker runs on the extension's own origin (`chrome.offscreen`, page-blob fallback on Chrome 110–112); Tesseract core and four language packs ship in the package; third-party notices ship in the package |
+| v2.3.4 | submitted for review 2027-01-01 (`PENDING_REVIEW`); live on the store is still v2.3.3 | 3-minute setup wizard: pick a provider preset → paste the key → translate a built-in sample page; success shows the translated bubbles, failure explains which step failed and how to fix it; presets with a free tier are badged |
+| v2.3.3 | shipped (Chrome Web Store, 2026-12-06; `store:verify` exit 0) | The OCR worker runs on the extension's own origin (`chrome.offscreen`, page-blob fallback on Chrome 110–112); Tesseract core and four language packs ship in the package; third-party notices ship in the package |
 | v2.3.2 | shipped (Chrome Web Store, 2026-11-29; `store:verify` exit 0) | Fixes the Blue Argon rejection: the three Tesseract CDN defaults are rewritten at build time, the language packs ship in the package, and the build fails on remotely loaded code or missing assets |
 | v2.3.1 | rejected (Blue Argon: remotely hosted code), never shipped; superseded by 2.3.2 | Same UI as 2.3.0; the store rejected it because the packaged files still contained loadable CDN URLs |
 | v2.3.0 | shipped (Chrome Web Store, 2026-11-15; `store:verify` exit 0) | 校正紙 UI: paper/ink/vermilion proof-sheet surfaces across the popup, settings, onboarding, HUD and reading panel |
