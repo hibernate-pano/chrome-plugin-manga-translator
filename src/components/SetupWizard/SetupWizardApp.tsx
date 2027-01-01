@@ -405,7 +405,11 @@ export const SetupWizardApp: React.FC<SetupWizardAppProps> = ({
               <p className='mt-2 text-sm leading-relaxed text-ink-muted'>
                 漫画翻译需要调用一家 AI
                 服务。下面五家任选一家都行，不确定就保持默认。
-                选好后，下一步教你去哪里拿 API Key。
+                选好后，下一步教你去哪里拿 API Key。 想先不花钱试试？带
+                <span className='mx-0.5 inline-block border border-rule px-1 font-mono text-[10px] text-ink'>
+                  有赠送额度
+                </span>
+                等标记的服务商有免费额度或免费模型可用。
               </p>
             </div>
 
@@ -441,6 +445,11 @@ export const SetupWizardApp: React.FC<SetupWizardAppProps> = ({
                         <span className='font-mono text-[11px] text-ink-muted'>
                           {preset.model}
                         </span>
+                        {preset.freeTier && (
+                          <span className='inline-block whitespace-nowrap border border-blueprint px-1 font-mono text-[10px] leading-normal text-blueprint'>
+                            {preset.freeTier.badge}
+                          </span>
+                        )}
                       </span>
                       <span className='mt-0.5 block text-xs leading-relaxed text-ink-muted'>
                         {preset.note}
@@ -450,6 +459,22 @@ export const SetupWizardApp: React.FC<SetupWizardAppProps> = ({
                 );
               })}
             </div>
+
+            {selectedPreset.freeTier ? (
+              <div className='border-l-2 border-blueprint py-1 pl-3 text-xs leading-relaxed text-ink-muted'>
+                <span className='font-medium text-ink'>
+                  {selectedPreset.label} · {selectedPreset.freeTier.badge}：
+                </span>
+                {selectedPreset.freeTier.detail}
+                <span className='block'>
+                  免费额度政策会变，具体以服务商官网为准。
+                </span>
+              </div>
+            ) : (
+              <p className='border-l-2 border-rule-soft py-1 pl-3 text-xs leading-relaxed text-ink-muted'>
+                所选服务商按量付费，没有免费额度；想先免费试，可以选带标记的那几家。
+              </p>
+            )}
 
             <p className='text-xs leading-relaxed text-ink-muted'>
               需要自定义接口地址或模型？关闭向导后，在设置页「翻译后端」里可以手动填写。
@@ -497,6 +522,14 @@ export const SetupWizardApp: React.FC<SetupWizardAppProps> = ({
                 去 {selectedPreset.label} 获取 API Key
                 <ExternalLink aria-hidden='true' className='h-3.5 w-3.5' />
               </a>
+              {selectedPreset.freeTier && (
+                <p className='mt-2 text-xs leading-relaxed text-ink-muted'>
+                  <span className='font-medium text-ink'>
+                    {selectedPreset.freeTier.badge}：
+                  </span>
+                  {selectedPreset.freeTier.detail}
+                </p>
+              )}
             </div>
 
             <div>
