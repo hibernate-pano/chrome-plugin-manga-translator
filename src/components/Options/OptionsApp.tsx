@@ -1259,6 +1259,11 @@ const OptionsApp: React.FC = () => {
                           <span className='mt-0.5 block truncate text-xs text-ink-muted'>
                             {preset.note}
                           </span>
+                          {preset.freeTier && (
+                            <span className='mt-0.5 block truncate text-[11px] text-blueprint'>
+                              {preset.freeTier.badge} · 政策以官网为准
+                            </span>
+                          )}
                         </span>
                         <span className='hidden w-44 shrink-0 truncate text-right font-mono text-[11px] text-ink-muted lg:block'>
                           {preset.model}

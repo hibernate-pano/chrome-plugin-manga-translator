@@ -80,6 +80,26 @@ describe('SetupWizardApp', () => {
     ).toBeInTheDocument();
   });
 
+  it('points a budget-conscious user at services with a free tier', async () => {
+    const user = userEvent.setup();
+    render(<SetupWizardApp open onClose={() => undefined} />);
+
+    // MiniMax has no free tier listed, so the hint says it is metered.
+    expect(screen.getByText(/所选服务商按量付费/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /SiliconFlow/ }));
+    expect(screen.getByText(/SiliconFlow · 有赠送额度/)).toBeInTheDocument();
+    expect(screen.getByText(/以官网为准/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /Gemini/ }));
+    expect(
+      screen.getByText(/Google AI Studio 的 API 有免费层/)
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /OpenRouter/ }));
+    expect(screen.getByText(/有带 :free 后缀的免费模型/)).toBeInTheDocument();
+  });
+
   it('moves to the key step for the chosen provider with its key link', async () => {
     const user = userEvent.setup();
     render(<SetupWizardApp open onClose={() => undefined} />);

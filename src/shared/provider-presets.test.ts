@@ -11,6 +11,10 @@ describe('provider presets', () => {
       expect(preset.model).toBeTruthy();
       expect(preset.keyUrl).toMatch(/^https:\/\//);
       expect(preset.note).toBeTruthy();
+      if (preset.freeTier) {
+        expect(preset.freeTier.badge).toBeTruthy();
+        expect(preset.freeTier.detail).toBeTruthy();
+      }
     }
   });
 

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **免费额度指引.** Presets that are known to give a new user a way to try
+  without paying first — SiliconFlow (sign-up credit), Gemini (AI Studio
+  free tier) and OpenRouter (`:free` models) — carry a 「有赠送额度 / 有免费层 /
+  有免费模型」 badge, shown in the wizard's provider step with one sentence on
+  what is free and what the catch is, and in the settings preset table. Every
+  hint says the policy is the service's and points at its own page; the
+  extension does not proxy, store or pay for anything.
 - **3 分钟配置向导.** A first-time user's real obstacle is not the settings
   page — it is not knowing which service to pick, where the key comes from,
   or whether the key works until a manga page fails with an English protocol

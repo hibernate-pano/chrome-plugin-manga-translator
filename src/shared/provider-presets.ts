@@ -32,6 +32,20 @@ export interface ProviderPreset {
   keyUrl: string;
   /** One line on why someone would pick this service. */
   note: string;
+  /**
+   * A way to try the service without paying first, when one is known.
+   *
+   * Free-tier policy is the service's to change, so every string here says
+   * what the service currently offers in general terms and points at the
+   * service's own page rather than promising a number this repository cannot
+   * keep true. Services without a free entry point leave this unset.
+   */
+  freeTier?: {
+    /** Short label shown next to the service name. */
+    badge: string;
+    /** One sentence on what is free and what the catch is. */
+    detail: string;
+  };
 }
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
@@ -51,6 +65,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     model: 'Qwen/Qwen2.5-VL-72B-Instruct',
     keyUrl: 'https://cloud.siliconflow.cn/account/ak',
     note: '硅基流动，国内直连，视觉模型多，按量计费。',
+    freeTier: {
+      badge: '有赠送额度',
+      detail:
+        '国内直连。新用户注册后通常有赠送额度可以先用（活动与金额以官网为准）。',
+    },
   },
   {
     id: 'openrouter',
@@ -63,6 +82,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     model: 'qwen/qwen2.5-vl-72b-instruct',
     keyUrl: 'https://openrouter.ai/keys',
     note: '一个 Key 调用多家模型，模型列表最全。',
+    freeTier: {
+      badge: '有免费模型',
+      detail:
+        '有带 :free 后缀的免费模型，但每天次数有限、列表会变；预设默认用的是付费模型，想用免费模型需在设置页手动改模型名。',
+    },
   },
   {
     id: 'gemini',
@@ -71,6 +95,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     model: 'gemini-2.5-flash',
     keyUrl: 'https://aistudio.google.com/app/apikey',
     note: 'Google AI Studio，需在控制台开启 OpenAI 兼容端点。',
+    freeTier: {
+      badge: '有免费层',
+      detail:
+        'Google AI Studio 的 API 有免费层，但有每分钟 / 每天次数限制；国内网络可能无法直连 Google。',
+    },
   },
   {
     id: 'openai',
